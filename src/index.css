@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+/* 데스크톱 앱을 위한 드래그 영역 설정 및 스크롤바 제어 */
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #020617; /* Slate 950 */
+  color: #f8fafc; /* Slate 50 */
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+  user-select: none;
+}
+
+/* Tauri 드래그 가능 영역 클래스 */
+.titlebar-drag-region {
+  app-region: drag;
+  -webkit-app-region: drag;
+}
+
+/* 클릭 및 드래그 분리 */
+.no-drag {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
