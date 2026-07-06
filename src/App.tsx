@@ -70,13 +70,16 @@ export default function App() {
   // [A] 공통 데이터 동기화 및 로컬스토리지 바인딩
   // ----------------------------------------------------
   const [users, setUsers] = useState<User[]>(() => {
-    const stored = localStorage.getItem("users");
-    if (stored) {
-      try {
-        return JSON.parse(stored);
-      } catch (e) {
-        console.error("로컬스토리지 파싱 에러:", e);
+    try {
+      const stored = localStorage.getItem("users");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          return parsed;
+        }
       }
+    } catch (e) {
+      console.error("로컬스토리지 파싱 에러:", e);
     }
     return [
       { id: "1", studentId: "20201234", name: "김민우", birthYear: 1998, gender: "남", grade: "A급", ratingScore: 100, adjustedRating: 98, team: "청팀", group: "1그룹" },
@@ -96,7 +99,10 @@ export default function App() {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "users" && e.newValue) {
         try {
-          setUsers(JSON.parse(e.newValue));
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed)) {
+            setUsers(parsed);
+          }
         } catch (err) {
           console.error("스토리지 변경 수신 실패:", err);
         }
@@ -158,17 +164,19 @@ export default function App() {
       const stored = localStorage.getItem("users");
       if (stored) {
         try {
-          const list: User[] = JSON.parse(stored);
-          const target = list.find((u) => u.id === editId);
-          if (target) {
-            setStudentId(target.studentId);
-            setName(target.name);
-            setBirthYear(target.birthYear);
-            setGender(target.gender);
-            setGrade(target.grade);
-            setAdjustedRating(target.adjustedRating);
-            setTeam(target.team || "청팀");
-            setGroup(target.group || "1그룹");
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            const target = parsed.find((u) => u.id === editId);
+            if (target) {
+              setStudentId(target.studentId);
+              setName(target.name);
+              setBirthYear(target.birthYear);
+              setGender(target.gender);
+              setGrade(target.grade);
+              setAdjustedRating(target.adjustedRating);
+              setTeam(target.team || "청팀");
+              setGroup(target.group || "1그룹");
+            }
           }
         } catch (e) {
           console.error("에디터 초기 로드 실패:", e);
@@ -207,7 +215,10 @@ export default function App() {
     let currentList: User[] = [];
     if (stored) {
       try {
-        currentList = JSON.parse(stored);
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          currentList = parsed;
+        }
       } catch (err) {
         console.error(err);
       }
@@ -266,6 +277,9 @@ export default function App() {
   const [sortKey, setSortKey] = useState<keyof User | "">("");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
 
+  const [filterGenders, setFilterGenders] = useState<Set<"남" | "여">>(new Set());
+  const [filterTeams, setFilterTeams] = useState<Set<"청팀" | "백팀">>(new Set());
+  const [filterGroups, setFilterGroups] = useState<Set<User["group"]>>(new Set());
   const [searchQuery, setSearchQuery] = useState("");
 
   const handleMinimize = async () => {
@@ -534,17 +548,28 @@ export default function App() {
     }
   };
 
-  // 필터링 및 정렬 데이터
+  // 필터링 및 정렬 데이터 (성별/팀/그룹 다중 중복 필터 결합)
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
+      // 1. 텍스트 검색 필터
       const term = searchQuery.toLowerCase();
-      return (
+      const matchesSearch =
         u.name.toLowerCase().includes(term) ||
         u.studentId.includes(term) ||
-        u.grade.includes(term)
-      );
+        u.grade.includes(term);
+
+      // 2. 성별 다중 필터
+      const matchesGender = filterGenders.size === 0 || filterGenders.has(u.gender);
+
+      // 3. 팀 다중 필터
+      const matchesTeam = filterTeams.size === 0 || filterTeams.has(u.team);
+
+      // 4. 그룹 다중 필터
+      const matchesGroup = filterGroups.size === 0 || filterGroups.has(u.group);
+
+      return matchesSearch && matchesGender && matchesTeam && matchesGroup;
     });
-  }, [users, searchQuery]);
+  }, [users, searchQuery, filterGenders, filterTeams, filterGroups]);
 
   const sortedUsers = useMemo(() => {
     if (!sortKey) return filteredUsers;
@@ -1149,6 +1174,109 @@ export default function App() {
                 className="w-full bg-slate-900 border border-slate-800 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg px-3 py-1.5 text-xs text-slate-300 transition-all outline-none"
               />
             </div>
+          </div>
+
+          {/* 다중 중복 필터 제어 바 */}
+          <div className="px-6 py-3 bg-slate-900/10 border-b border-slate-800/40 flex flex-wrap gap-4 items-center text-xs">
+            {/* 성별 다중 필터 */}
+            <div className="flex items-center space-x-2">
+              <span className="text-slate-400 font-bold">성별:</span>
+              <div className="flex bg-slate-950 p-0.5 rounded border border-slate-850">
+                {(["남", "여"] as const).map((g) => {
+                  const active = filterGenders.has(g);
+                  return (
+                    <button
+                      key={g}
+                      type="button"
+                      onClick={() => {
+                        const next = new Set(filterGenders);
+                        if (next.has(g)) next.delete(g);
+                        else next.add(g);
+                        setFilterGenders(next);
+                      }}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
+                        active ? "bg-blue-600 text-white" : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {g}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 팀 다중 필터 */}
+            <div className="flex items-center space-x-2">
+              <span className="text-slate-400 font-bold">팀:</span>
+              <div className="flex bg-slate-950 p-0.5 rounded border border-slate-850">
+                {(["청팀", "백팀"] as const).map((t) => {
+                  const active = filterTeams.has(t);
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        const next = new Set(filterTeams);
+                        if (next.has(t)) next.delete(t);
+                        else next.add(t);
+                        setFilterTeams(next);
+                      }}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-all cursor-pointer ${
+                        active
+                          ? t === "청팀"
+                            ? "bg-blue-600 text-white"
+                            : "bg-slate-700 text-white"
+                          : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 그룹 다중 필터 */}
+            <div className="flex items-center space-x-2">
+              <span className="text-slate-400 font-bold">그룹:</span>
+              <div className="flex flex-wrap bg-slate-950 p-0.5 rounded border border-slate-850 gap-0.5">
+                {(["1그룹", "2그룹", "3그룹", "4그룹", "5그룹", "6그룹"] as const).map((grp) => {
+                  const active = filterGroups.has(grp);
+                  return (
+                    <button
+                      key={grp}
+                      type="button"
+                      onClick={() => {
+                        const next = new Set(filterGroups);
+                        if (next.has(grp)) next.delete(grp);
+                        else next.add(grp);
+                        setFilterGroups(next);
+                      }}
+                      className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                        active ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-slate-200"
+                      }`}
+                    >
+                      {grp}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 필터 초기화 버튼 */}
+            {(filterGenders.size > 0 || filterTeams.size > 0 || filterGroups.size > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterGenders(new Set());
+                  setFilterTeams(new Set());
+                  setFilterGroups(new Set());
+                }}
+                className="ml-auto text-[11px] text-rose-400 hover:text-rose-300 font-bold cursor-pointer transition-colors"
+              >
+                🔄 필터 초기화
+              </button>
+            )}
           </div>
 
           <div className="flex-1 overflow-auto">
